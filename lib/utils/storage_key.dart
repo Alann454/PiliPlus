@@ -262,7 +262,9 @@ abstract final class SettingBoxKey {
       liveCdnUrl = 'liveCdnUrl',
       saveReply = 'saveReply',
       appFont = 'appFont',
-      foldDepth = 'foldDepth';
+      foldDepth = 'foldDepth',
+      searchVideoTemplates = 'searchVideoTemplates',
+      defaultSearchTemplateId = 'defaultSearchTemplateId';
 }
 
 abstract final class LocalCacheKey {
