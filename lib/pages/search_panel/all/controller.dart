@@ -16,6 +16,12 @@ class SearchAllController extends SearchVideoController with SearchVideoMixin {
   SearchEsports? searchEsports;
 
   @override
+  void initSearchParams() {
+    super.initSearchParams();
+    _computeActualSearchType();
+  }
+
+  @override
   bool customHandleResponse(bool isRefresh, Success<SearchVideoData> response) {
     final res = response.response;
     if (isRefresh) {
