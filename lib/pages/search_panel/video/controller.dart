@@ -11,6 +11,8 @@ import 'package:PiliPlus/pages/search_result/controller.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
+import 'package:PiliPlus/utils/platform_utils.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -276,8 +278,9 @@ class SearchVideoController
 
   Future<void> _showTemplateActionsDialog(
     BuildContext context,
-    SearchVideoTemplate tpl,
-  ) async {
+    SearchVideoTemplate tpl, {
+    VoidCallback? onStartReorder,
+  }) async {
     final isDefault = SearchTemplateStore.defaultTemplateId.value == tpl.id;
     final action = await showDialog<String>(
       context: context,
@@ -311,6 +314,14 @@ class SearchVideoController
             title: const Text('用当前筛选覆盖更新'),
             onTap: () => Navigator.of(dialogContext).pop('overwrite'),
           ),
+          if (SearchTemplateStore.templates.length >= 2 &&
+              onStartReorder != null)
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.swap_vert, size: 20),
+              title: const Text('调整顺序'),
+              onTap: () => Navigator.of(dialogContext).pop('reorder'),
+            ),
           ListTile(
             dense: true,
             leading: const Icon(Icons.edit_outlined, size: 20),
@@ -345,6 +356,8 @@ class SearchVideoController
         activeTemplateId.value = tpl.id;
         updateHasActiveFilter();
         SmartDialog.showToast('已更新模板：${tpl.name}');
+      case 'reorder':
+        onStartReorder?.call();
       case 'rename':
         final renamed = await showDialog<({String name, bool setAsDefault})>(
           context: context,
@@ -433,6 +446,7 @@ class SearchVideoController
 
   void onShowFilterDialog(BuildContext context) {
     SearchTemplateStore.ensureLoaded();
+    bool isReordering = false;
     showModalBottomSheet(
       context: context,
       useSafeArea: true,
@@ -536,80 +550,215 @@ class SearchVideoController
                   Row(
                     children: [
                       const Text('搜索模板', style: TextStyle(fontSize: 16)),
-                      const Spacer(),
-                      TextButton.icon(
-                        style: const ButtonStyle(
-                          visualDensity: .compact,
-                          tapTargetSize: .shrinkWrap,
-                          padding: WidgetStatePropertyAll(
-                            EdgeInsets.symmetric(horizontal: 10),
+                      if (isReordering) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primary.withValues(
+                              alpha: 0.12,
+                            ),
+                            borderRadius: const BorderRadius.all(
+                              Radius.circular(99),
+                            ),
+                            border: Border.all(
+                              color: theme.colorScheme.primary.withValues(
+                                alpha: 0.24,
+                              ),
+                            ),
+                          ),
+                          child: Text(
+                            '排序中',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: theme.colorScheme.primary,
+                            ),
                           ),
                         ),
-                        onPressed: () => _showSaveTemplateDialog(context),
-                        icon: const Icon(Icons.bookmark_add_outlined, size: 16),
-                        label: const Text('存为模板'),
-                      ),
+                      ],
+                      const Spacer(),
+                      if (isReordering)
+                        TextButton.icon(
+                          style: ButtonStyle(
+                            visualDensity: VisualDensity.compact,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            backgroundColor: WidgetStatePropertyAll(
+                              theme.colorScheme.primary.withValues(alpha: 0.15),
+                            ),
+                            foregroundColor: WidgetStatePropertyAll(
+                              theme.colorScheme.primary,
+                            ),
+                            shape: const WidgetStatePropertyAll(StadiumBorder()),
+                            padding: const WidgetStatePropertyAll(
+                              EdgeInsets.symmetric(horizontal: 11),
+                            ),
+                          ),
+                          onPressed: () => setState(() => isReordering = false),
+                          icon: const Icon(Icons.check, size: 16),
+                          label: const Text('完成'),
+                        )
+                      else ...[
+                        Obx(
+                          () => SearchTemplateStore.templates.length >= 2
+                              ? TextButton.icon(
+                                  style: const ButtonStyle(
+                                    visualDensity: VisualDensity.compact,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    padding: WidgetStatePropertyAll(
+                                      EdgeInsets.symmetric(horizontal: 8),
+                                    ),
+                                  ),
+                                  onPressed: () =>
+                                      setState(() => isReordering = true),
+                                  icon: const Icon(Icons.swap_vert, size: 16),
+                                  label: const Text('排序'),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        TextButton.icon(
+                          style: const ButtonStyle(
+                            visualDensity: VisualDensity.compact,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            padding: WidgetStatePropertyAll(
+                              EdgeInsets.symmetric(horizontal: 8),
+                            ),
+                          ),
+                          onPressed: () => _showSaveTemplateDialog(context),
+                          icon: const Icon(
+                            Icons.bookmark_add_outlined,
+                            size: 16,
+                          ),
+                          label: const Text('存为模板'),
+                        ),
+                      ],
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   Obx(() {
+                    final templates = SearchTemplateStore.templates;
                     final defaultId =
                         SearchTemplateStore.defaultTemplateId.value;
                     final activeId = activeTemplateId.value;
-                    final isAllActive = !hasActiveFilter.value &&
+                    final isAllActive =
+                        !hasActiveFilter.value &&
                         selectedType.value == ArchiveFilterType.totalrank;
-                    return Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        SearchText(
-                          text: defaultId == null ? '★ 不限' : '不限',
-                          onTap: (_) {
-                            _resetAllFilters();
-                            onSortSearch(label: '不限');
-                          },
-                          onLongPress: (_) {
-                            SearchTemplateStore.setDefault(null);
-                            SmartDialog.showToast('已设为默认：不限');
-                          },
-                          bgColor: isAllActive
-                              ? theme.colorScheme.secondaryContainer
-                              : null,
-                          textColor: isAllActive
-                              ? theme.colorScheme.onSecondaryContainer
-                              : null,
-                        ),
-                        for (final tpl in SearchTemplateStore.templates)
-                          SearchText(
-                            text: defaultId == tpl.id
-                                ? '★ ${tpl.name}'
-                                : tpl.name,
-                            onTap: (_) {
-                              _applyTemplateState(tpl);
-                              onSortSearch(label: tpl.name);
-                            },
-                            onLongPress: (_) =>
-                                _showTemplateActionsDialog(context, tpl),
-                            bgColor: activeId == tpl.id
-                                ? theme.colorScheme.secondaryContainer
-                                : null,
-                            textColor: activeId == tpl.id
-                                ? theme.colorScheme.onSecondaryContainer
-                                : null,
+
+                    if (isReordering && templates.length >= 2) {
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _InlineTemplateReorderWrap(
+                            templates: templates.toList(growable: false),
+                            defaultTemplateId: defaultId,
+                            activeTemplateId: activeId,
                           ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Container(
+                                width: 3,
+                                height: 13,
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.primary,
+                                  borderRadius: const BorderRadius.all(
+                                    Radius.circular(1.5),
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: theme.colorScheme.primary
+                                          .withValues(alpha: 0.65),
+                                      blurRadius: 5,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  '长按模板并拖动，松手后自动插入蓝条位置并保存',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: theme.colorScheme.primary.withValues(
+                                      alpha: 0.88,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      );
+                    }
+
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            _FilterTemplateChip(
+                              text: '不限',
+                              isActive: isAllActive,
+                              showBookmark: false,
+                              onTap: () {
+                                _resetAllFilters();
+                                onSortSearch(label: '不限');
+                              },
+                              onLongPress: () {
+                                SearchTemplateStore.setDefault(null);
+                                SmartDialog.showToast('已设为默认：不限');
+                              },
+                            ),
+                            for (final tpl in templates)
+                              _FilterTemplateChip(
+                                text: tpl.name,
+                                isActive: activeId == tpl.id,
+                                showBookmark: defaultId == tpl.id,
+                                onTap: () {
+                                  _applyTemplateState(tpl);
+                                  onSortSearch(label: tpl.name);
+                                },
+                                onLongPress: () => _showTemplateActionsDialog(
+                                  context,
+                                  tpl,
+                                  onStartReorder: () {
+                                    if (context.mounted) {
+                                      setState(() => isReordering = true);
+                                    }
+                                  },
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '点选应用，长按管理模板',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: theme.colorScheme.outline,
+                          ),
+                        ),
                       ],
                     );
                   }),
-                  const SizedBox(height: 6),
-                  Text(
-                    '点选应用，长按设为默认、覆盖更新、重命名或删除',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: theme.colorScheme.outline,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  const Text('发布时间', style: TextStyle(fontSize: 16)),
+                  AnimatedOpacity(
+                    opacity: isReordering ? 0.35 : 1.0,
+                    duration: const Duration(milliseconds: 180),
+                    child: IgnorePointer(
+                      ignoring: isReordering,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const SizedBox(height: 20),
+                          const Text('发布时间', style: TextStyle(fontSize: 16)),
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
@@ -779,8 +928,12 @@ class SearchVideoController
                               ? theme.colorScheme.onSecondaryContainer
                               : null,
                         );
-                      },
-                    ).toList(),
+                        },
+                      ).toList(),
+                    ),
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -788,6 +941,372 @@ class SearchVideoController
           );
           return ModalBottomSheetLayout.width(child: child);
         },
+      ),
+    );
+  }
+}
+
+class _FilterTemplateChip extends StatelessWidget {
+  const _FilterTemplateChip({
+    required this.text,
+    required this.isActive,
+    required this.showBookmark,
+    this.onTap,
+    this.onLongPress,
+    this.borderColor,
+    this.backgroundColor,
+    this.elevation = 0,
+  });
+
+  final String text;
+  final bool isActive;
+  final bool showBookmark;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final Color? borderColor;
+  final Color? backgroundColor;
+  final double elevation;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = ColorScheme.of(context);
+    final bg =
+        backgroundColor ??
+        (isActive ? scheme.secondaryContainer : scheme.onInverseSurface);
+    final fg = isActive ? scheme.onSecondaryContainer : scheme.onSurfaceVariant;
+    final hasLongPress = onLongPress != null;
+    const borderRadius = BorderRadius.all(Radius.circular(6));
+
+    final inner = Padding(
+      padding: showBookmark
+          ? const EdgeInsets.fromLTRB(11, 5, 7, 5)
+          : const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+      child: SizedBox(
+        height: 20,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Text(
+              text,
+              style: TextStyle(
+                fontSize: 14,
+                height: 1.1,
+                color: fg,
+              ),
+            ),
+            if (showBookmark) ...[
+              const SizedBox(width: 3),
+              Icon(
+                Icons.bookmark_border,
+                size: 19.5,
+                color: fg.withValues(alpha: 0.78),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+
+    return Material(
+      color: bg,
+      elevation: elevation,
+      shadowColor: Colors.black54,
+      shape: RoundedRectangleBorder(
+        borderRadius: borderRadius,
+        side: borderColor == null
+            ? BorderSide.none
+            : BorderSide(color: borderColor!, width: 1),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: onTap == null && onLongPress == null
+          ? inner
+          : InkWell(
+              onTap: onTap,
+              onLongPress: onLongPress,
+              onSecondaryTap: hasLongPress && !PlatformUtils.isMobile
+                  ? onLongPress
+                  : null,
+              borderRadius: borderRadius,
+              child: inner,
+            ),
+    );
+  }
+}
+
+class _InsertBar extends StatelessWidget {
+  const _InsertBar({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Container(
+        width: 3,
+        height: 28,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: const BorderRadius.all(Radius.circular(2)),
+          boxShadow: [
+            BoxShadow(
+              color: color.withValues(alpha: 0.65),
+              blurRadius: 8,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _InlineTemplateReorderWrap extends StatefulWidget {
+  const _InlineTemplateReorderWrap({
+    required this.templates,
+    required this.defaultTemplateId,
+    required this.activeTemplateId,
+  });
+
+  final List<SearchVideoTemplate> templates;
+  final String? defaultTemplateId;
+  final String? activeTemplateId;
+
+  @override
+  State<_InlineTemplateReorderWrap> createState() =>
+      _InlineTemplateReorderWrapState();
+}
+
+class _InlineTemplateReorderWrapState
+    extends State<_InlineTemplateReorderWrap> {
+  final Map<String, GlobalKey> _itemKeys = {};
+  int? _draggedIndex;
+  int? _hoverSlot;
+  int? _barChipIndex;
+  bool _barOnRight = false;
+  bool _dropHandled = false;
+
+  void _syncKeys() {
+    final validIds = {for (final t in widget.templates) t.id};
+    _itemKeys.removeWhere((id, _) => !validIds.contains(id));
+  }
+
+  @override
+  void didUpdateWidget(covariant _InlineTemplateReorderWrap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncKeys();
+  }
+
+  void _updateHover(
+    int draggedIndex,
+    int slot,
+    int barChipIndex,
+    bool barOnRight,
+  ) {
+    if (slot == draggedIndex || slot == draggedIndex + 1) {
+      if (_hoverSlot != null || _barChipIndex != null) {
+        setState(() {
+          _hoverSlot = null;
+          _barChipIndex = null;
+        });
+      }
+      return;
+    }
+    if (_hoverSlot != slot ||
+        _barChipIndex != barChipIndex ||
+        _barOnRight != barOnRight) {
+      setState(() {
+        _hoverSlot = slot;
+        _barChipIndex = barChipIndex;
+        _barOnRight = barOnRight;
+      });
+    }
+  }
+
+  void _commitDrop(int draggedIndex) {
+    if (_dropHandled) return;
+    _dropHandled = true;
+    final slot = _hoverSlot;
+    setState(() {
+      _draggedIndex = null;
+      _hoverSlot = null;
+      _barChipIndex = null;
+    });
+    if (slot != null && slot != draggedIndex && slot != draggedIndex + 1) {
+      SearchTemplateStore.moveTemplate(draggedIndex, slot);
+      HapticFeedback.lightImpact();
+    }
+  }
+
+  void _clearDragState() {
+    if (!mounted) return;
+    setState(() {
+      _draggedIndex = null;
+      _hoverSlot = null;
+      _barChipIndex = null;
+      _dropHandled = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _syncKeys();
+    final scheme = ColorScheme.of(context);
+    final templates = widget.templates;
+
+    return DragTarget<int>(
+      onWillAcceptWithDetails: (_) => true,
+      onAcceptWithDetails: (d) => _commitDrop(d.data),
+      onLeave: (_) {
+        if (_draggedIndex != null && mounted) {
+          setState(() {
+            _hoverSlot = null;
+            _barChipIndex = null;
+          });
+        }
+      },
+      builder: (context, _, _) => Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: scheme.primary.withValues(alpha: 0.04),
+          borderRadius: const BorderRadius.all(Radius.circular(14)),
+          border: Border.all(
+            color: scheme.primary.withValues(alpha: 0.22),
+          ),
+        ),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 10,
+          children: [
+            DragTarget<int>(
+              onWillAcceptWithDetails: (_) => true,
+              onMove: (details) {
+                if (templates.isNotEmpty) {
+                  _updateHover(details.data, 0, 0, false);
+                }
+              },
+              onAcceptWithDetails: (d) => _commitDrop(d.data),
+              builder: (_, _, _) => const Opacity(
+                opacity: 0.42,
+                child: _FilterTemplateChip(
+                  text: '不限',
+                  isActive: false,
+                  showBookmark: false,
+                ),
+              ),
+            ),
+            for (var i = 0; i < templates.length; i++)
+              () {
+                final tpl = templates[i];
+                final isDefault = widget.defaultTemplateId == tpl.id;
+                final isActive = widget.activeTemplateId == tpl.id;
+                final itemKey = _itemKeys.putIfAbsent(
+                  tpl.id,
+                  GlobalKey.new,
+                );
+                final showLeftBar =
+                    _draggedIndex != null &&
+                    _barChipIndex == i &&
+                    !_barOnRight;
+                final showRightBar =
+                    _draggedIndex != null &&
+                    _barChipIndex == i &&
+                    _barOnRight;
+
+                return Stack(
+                  key: ValueKey('reorder_${tpl.id}'),
+                  clipBehavior: Clip.none,
+                  children: [
+                    DragTarget<int>(
+                      key: itemKey,
+                      onWillAcceptWithDetails: (_) => true,
+                      onMove: (details) {
+                        final box =
+                            itemKey.currentContext?.findRenderObject()
+                                as RenderBox?;
+                        if (box == null) return;
+                        final local = box.globalToLocal(details.offset);
+                        final isRight = local.dx >= box.size.width * 0.5;
+                        _updateHover(
+                          details.data,
+                          isRight ? i + 1 : i,
+                          i,
+                          isRight,
+                        );
+                      },
+                      onAcceptWithDetails: (d) => _commitDrop(d.data),
+                      builder: (_, _, _) => LongPressDraggable<int>(
+                        data: i,
+                        delay: const Duration(milliseconds: 160),
+                        dragAnchorStrategy: pointerDragAnchorStrategy,
+                        onDragStarted: () {
+                          _dropHandled = false;
+                          setState(() {
+                            _draggedIndex = i;
+                            _hoverSlot = null;
+                            _barChipIndex = null;
+                          });
+                          HapticFeedback.selectionClick();
+                        },
+                        onDragEnd: (_) => _clearDragState(),
+                        feedback: FractionalTranslation(
+                          translation: const Offset(-0.5, -0.65),
+                          child: Material(
+                            color: Colors.transparent,
+                            child: Transform.scale(
+                              scale: 1.04,
+                              child: _FilterTemplateChip(
+                                text: tpl.name,
+                                isActive: true,
+                                showBookmark: isDefault,
+                                backgroundColor: scheme.secondaryContainer,
+                                borderColor: scheme.primary.withValues(
+                                  alpha: 0.65,
+                                ),
+                                elevation: 8,
+                              ),
+                            ),
+                          ),
+                        ),
+                        childWhenDragging: Opacity(
+                          opacity: 0.28,
+                          child: _FilterTemplateChip(
+                            text: tpl.name,
+                            isActive: isActive,
+                            showBookmark: isDefault,
+                            borderColor: scheme.primary.withValues(alpha: 0.5),
+                          ),
+                        ),
+                        child: _FilterTemplateChip(
+                          text: tpl.name,
+                          isActive: isActive,
+                          showBookmark: isDefault,
+                          borderColor: scheme.outline.withValues(alpha: 0.22),
+                        ),
+                      ),
+                    ),
+                    if (showLeftBar)
+                      Positioned(
+                        left: -5.5,
+                        top: 0,
+                        bottom: 0,
+                        child: IgnorePointer(
+                          child: _InsertBar(color: scheme.primary),
+                        ),
+                      ),
+                    if (showRightBar)
+                      Positioned(
+                        right: -5.5,
+                        top: 0,
+                        bottom: 0,
+                        child: IgnorePointer(
+                          child: _InsertBar(color: scheme.primary),
+                        ),
+                      ),
+                  ],
+                );
+              }(),
+          ],
+        ),
       ),
     );
   }
