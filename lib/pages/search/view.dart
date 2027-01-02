@@ -16,6 +16,7 @@ import 'package:PiliPlus/pages/search/widgets/hot_keyword.dart';
 import 'package:PiliPlus/pages/search/widgets/search_text.dart';
 import 'package:PiliPlus/utils/em.dart' show Em;
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
+import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/utils.dart';
@@ -99,11 +100,11 @@ class _SearchPageState extends State<SearchPage> {
           child: Row(
             spacing: 8,
             children: [
-              SearchText(
-                fontSize: 13,
-                text: defaultId == null ? '★ 不限' : '不限',
-                onTap: (_) => _searchController.selectTemplate(null),
-                onLongPress: (_) =>
+              _TemplatePill(
+                text: '不限',
+                showBookmark: false,
+                onTap: () => _searchController.selectTemplate(null),
+                onLongPress: () =>
                     _searchController.setDefaultTemplate(null, '不限'),
                 bgColor: effectiveId == null ? scheme.secondaryContainer : null,
                 textColor: effectiveId == null
@@ -111,11 +112,11 @@ class _SearchPageState extends State<SearchPage> {
                     : null,
               ),
               for (final tpl in templates)
-                SearchText(
-                  fontSize: 13,
-                  text: defaultId == tpl.id ? '★ ${tpl.name}' : tpl.name,
-                  onTap: (_) => _searchController.selectTemplate(tpl.id),
-                  onLongPress: (_) =>
+                _TemplatePill(
+                  text: tpl.name,
+                  showBookmark: defaultId == tpl.id,
+                  onTap: () => _searchController.selectTemplate(tpl.id),
+                  onLongPress: () =>
                       _searchController.setDefaultTemplate(tpl.id, tpl.name),
                   bgColor: effectiveId == tpl.id
                       ? scheme.secondaryContainer
@@ -493,5 +494,73 @@ class _SearchPageState extends State<SearchPage> {
       ),
       _ => const SliverToBoxAdapter(),
     };
+  }
+}
+
+class _TemplatePill extends StatelessWidget {
+  const _TemplatePill({
+    required this.text,
+    required this.showBookmark,
+    this.onTap,
+    this.onLongPress,
+    this.bgColor,
+    this.textColor,
+  });
+
+  final String text;
+  final bool showBookmark;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final Color? bgColor;
+  final Color? textColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = ColorScheme.of(context);
+    final fg = textColor ?? scheme.onSurfaceVariant;
+    final hasLongPress = onLongPress != null;
+    const borderRadius = BorderRadius.all(Radius.circular(6));
+    return Material(
+      color: bgColor ?? scheme.onInverseSurface,
+      borderRadius: borderRadius,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        onSecondaryTap: hasLongPress && !PlatformUtils.isMobile
+            ? onLongPress
+            : null,
+        borderRadius: borderRadius,
+        child: Padding(
+          padding: showBookmark
+              ? const EdgeInsets.fromLTRB(11, 5, 7, 5)
+              : const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+          child: SizedBox(
+            height: 19,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Text(
+                  text,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.1,
+                    color: fg,
+                  ),
+                ),
+                if (showBookmark) ...[
+                  const SizedBox(width: 3),
+                  Icon(
+                    Icons.bookmark_border,
+                    size: 18.5,
+                    color: fg.withValues(alpha: 0.78),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
