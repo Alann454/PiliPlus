@@ -75,10 +75,14 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
                           textColor: controller.selectedType.value == e
                               ? colorScheme.primary
                               : colorScheme.outline,
-                          onTap: (_) => controller
-                            ..order = e == .totalrank ? '' : e.name
-                            ..selectedType.value = e
-                            ..onSortSearch(getBack: false),
+                          onTap: (_) {
+                            controller
+                              ..order = e == .totalrank ? '' : e.name
+                              ..selectedType.value = e
+                              ..activeTemplateId.value = null
+                              ..updateHasActiveFilter()
+                              ..onSortSearch(getBack: false);
+                          },
                         ),
                       ),
                   ],
@@ -96,10 +100,29 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
                   padding: WidgetStatePropertyAll(EdgeInsets.zero),
                 ),
                 onPressed: () => controller.onShowFilterDialog(context),
-                icon: Icon(
-                  Icons.filter_list_outlined,
-                  size: 18,
-                  color: colorScheme.primary,
+                icon: Obx(
+                  () => Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Icon(
+                        Icons.filter_list_outlined,
+                        size: 18,
+                        color: colorScheme.primary,
+                      ),
+                      if (controller.hasActiveFilter.value)
+                        Positioned(
+                          right: -2,
+                          top: -2,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: colorScheme.primary,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const SizedBox(width: 6, height: 6),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
