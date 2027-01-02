@@ -574,6 +574,17 @@ abstract final class SearchTemplateStore {
     }
   }
 
+  static void moveTemplate(int oldIndex, int insertIndex) {
+    ensureLoaded();
+    if (oldIndex < 0 || oldIndex >= templates.length) return;
+    if (insertIndex < 0 || insertIndex > templates.length) return;
+    if (insertIndex == oldIndex || insertIndex == oldIndex + 1) return;
+    final item = templates.removeAt(oldIndex);
+    final targetIndex = insertIndex > oldIndex ? insertIndex - 1 : insertIndex;
+    templates.insert(targetIndex.clamp(0, templates.length), item);
+    _persistTemplates();
+  }
+
   static void _persistTemplates() {
     GStorage.setting.put(
       SettingBoxKey.searchVideoTemplates,
