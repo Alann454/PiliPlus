@@ -82,7 +82,7 @@ class _SearchResultPageState extends State<SearchResultPage>
             } else {
               Get.offNamed(
                 '/search',
-                parameters: {'text': _searchResultController.keyword},
+                parameters: {'text': _searchResultController.rawKeyword},
               );
             }
           },
