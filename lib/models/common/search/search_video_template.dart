@@ -146,6 +146,16 @@ class SearchVideoTemplate {
     final beginStr = json['customBeginDate'] as String?;
     final endStr = json['customEndDate'] as String?;
 
+    VideoPubTimeType? parsedPubTime;
+    if (pubTimeName != null) {
+      for (final e in VideoPubTimeType.values) {
+        if (e.name == pubTimeName) {
+          parsedPubTime = e;
+          break;
+        }
+      }
+    }
+
     return SearchVideoTemplate(
       id: (json['id'] as String?) ?? '',
       name: (json['name'] as String?) ?? '',
@@ -157,11 +167,7 @@ class SearchVideoTemplate {
         (e) => e.name == timeModeName,
         orElse: () => SearchTemplateTimeMode.all,
       ),
-      pubTimeType: pubTimeName == null
-          ? null
-          : VideoPubTimeType.values
-                .where((e) => e.name == pubTimeName)
-                .firstOrNull,
+      pubTimeType: parsedPubTime,
       beforeYear: json['beforeYear'] is int
           ? json['beforeYear'] as int
           : int.tryParse('${json['beforeYear'] ?? ''}'),
@@ -519,7 +525,10 @@ abstract final class SearchTemplateStore {
   static SearchVideoTemplate? findById(String? id) {
     ensureLoaded();
     if (id == null || id.isEmpty) return null;
-    return templates.where((e) => e.id == id).firstOrNull;
+    for (final e in templates) {
+      if (e.id == id) return e;
+    }
+    return null;
   }
 
   static SearchVideoTemplate? get defaultTemplate {
