@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/search.dart';
+import 'package:PiliPlus/models/common/search/search_video_template.dart';
 import 'package:PiliPlus/models/search/suggest.dart';
 import 'package:PiliPlus/models_new/search/search_rcmd/data.dart';
 import 'package:PiliPlus/models_new/search/search_trending/data.dart';
@@ -12,6 +13,7 @@ import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:stream_transform/stream_transform.dart';
@@ -92,6 +94,33 @@ class SSearchController extends GetxController
 
   int initIndex = 0;
 
+  // template
+  final RxnString selectedTemplateId = RxnString();
+  final RxBool hasCustomTemplateSelection = false.obs;
+
+  String? get effectiveTemplateId {
+    SearchTemplateStore.ensureLoaded();
+    if (hasCustomTemplateSelection.value) {
+      final id = selectedTemplateId.value;
+      if (id == null || SearchTemplateStore.findById(id) != null) {
+        return id;
+      }
+    }
+    return SearchTemplateStore.defaultTemplateId.value;
+  }
+
+  void selectTemplate(String? id) {
+    hasCustomTemplateSelection.value = true;
+    selectedTemplateId.value = id;
+  }
+
+  void setDefaultTemplate(String? id, String label) {
+    SearchTemplateStore.setDefault(id);
+    hasCustomTemplateSelection.value = false;
+    selectedTemplateId.value = null;
+    SmartDialog.showToast('已设为默认：$label');
+  }
+
   // uid
   final RxBool showUidBtn = false.obs;
 
@@ -117,6 +146,7 @@ class SSearchController extends GetxController
   @override
   void onInit() {
     super.onInit();
+    SearchTemplateStore.ensureLoaded();
     final params = Get.parameters;
     hintText = params['hintText'];
     final text = params['text'];
@@ -185,11 +215,23 @@ class SSearchController extends GetxController
       }
     }
 
+    final parsed = InlineSearchQuery.parse(text);
+
     searchFocusNode.unfocus();
     Get.toNamed(
       '/searchResult',
-      parameters: {'tag': tag, 'keyword': text},
-      arguments: {'initIndex': initIndex, 'fromSearch': true},
+      parameters: {
+        'tag': tag,
+        'keyword': parsed.cleanKeyword,
+        if (parsed.hasTimeFilter) 'rawKeyword': text,
+      },
+      arguments: {
+        'initIndex': initIndex,
+        'fromSearch': true,
+        'hasTemplateSelection': true,
+        'templateId': effectiveTemplateId,
+        if (parsed.hasTimeFilter) 'inlineQuery': parsed,
+      },
     )?.then((val) {
       searchFocusNode.requestFocus();
       if (val is bool && val) {

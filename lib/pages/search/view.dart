@@ -9,6 +9,7 @@ import 'package:PiliPlus/common/widgets/view_insets_safe_area.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/models/common/search/search_video_template.dart';
 import 'package:PiliPlus/models_new/search/search_rcmd/data.dart';
 import 'package:PiliPlus/pages/search/controller.dart';
 import 'package:PiliPlus/pages/search/widgets/hot_keyword.dart';
@@ -63,6 +64,7 @@ class _SearchPageState extends State<SearchPage> {
           child: CustomScrollView(
             slivers: [
               if (_searchController.searchSuggestion) _buildSearchSuggest(),
+              _buildSearchTemplates(),
               if (isPortrait) ...[
                 ?trending,
                 _buildHistory,
@@ -81,6 +83,51 @@ class _SearchPageState extends State<SearchPage> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildSearchTemplates() {
+    return SliverToBoxAdapter(
+      child: Obx(() {
+        final templates = SearchTemplateStore.templates;
+        final defaultId = SearchTemplateStore.defaultTemplateId.value;
+        final effectiveId = _searchController.effectiveTemplateId;
+        final scheme = theme.colorScheme;
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+          child: Row(
+            spacing: 8,
+            children: [
+              SearchText(
+                fontSize: 13,
+                text: defaultId == null ? '★ 不限' : '不限',
+                onTap: (_) => _searchController.selectTemplate(null),
+                onLongPress: (_) =>
+                    _searchController.setDefaultTemplate(null, '不限'),
+                bgColor: effectiveId == null ? scheme.secondaryContainer : null,
+                textColor: effectiveId == null
+                    ? scheme.onSecondaryContainer
+                    : null,
+              ),
+              for (final tpl in templates)
+                SearchText(
+                  fontSize: 13,
+                  text: defaultId == tpl.id ? '★ ${tpl.name}' : tpl.name,
+                  onTap: (_) => _searchController.selectTemplate(tpl.id),
+                  onLongPress: (_) =>
+                      _searchController.setDefaultTemplate(tpl.id, tpl.name),
+                  bgColor: effectiveId == tpl.id
+                      ? scheme.secondaryContainer
+                      : null,
+                  textColor: effectiveId == tpl.id
+                      ? scheme.onSecondaryContainer
+                      : null,
+                ),
+            ],
+          ),
+        );
+      }),
     );
   }
 
